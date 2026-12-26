@@ -1,0 +1,69 @@
+name: Epic Awesome Gamer (Scheduled AiHubMix)
+
+on:
+  workflow_dispatch: # 手动触发
+  schedule:
+    # 每周五 11:30（北京时间）
+    - cron: '30 3 * * 5'
+    # 周一中午兜底
+    - cron: '30 3 * * 1'
+
+jobs:
+  epic-gamer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libxml2-dev libxslt-dev
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Install Camoufox
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uv run camoufox fetch
+
+      - name: Run Epic Awesome Gamer
+        env:
+          EPIC_EMAIL: ${{ secrets.EPIC_EMAIL }}
+          EPIC_PASSWORD: ${{ secrets.EPIC_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # 关键：Secret 未配置时 fallback 到默认值，避免 GEMINI_MODEL=""
+          GEMINI_BASE_URL: ${{ secrets.GEMINI_BASE_URL || 'https://aihubmix.com' }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-2.5-pro' }}
+          RESPONSE_TIMEOUT: 120
+          EXECUTION_TIMEOUT: 300
+          ENABLE_APSCHEDULER: false
+          PYTHONPATH: app
+        run: |
+          echo "🚀 启动定时领取任务（已适配 AiHubMix 中转）..."
+          xvfb-run --auto-servernum --server-num=1 --server-args='-screen 0, 1920x1080x24' uv run app/deploy.py
+
+      # 关键：失败时保留截图/录屏/日志，判断是风控页还是页面改版
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: epic-gamer-diagnostics-${{ github.run_id }}
+          path: |
+            app/volumes/screenshots
+            app/volumes/record
+            app/volumes/logs
+            app/volumes/runtime
+          if-no-files-found: ignore
+          retention-days: 7
